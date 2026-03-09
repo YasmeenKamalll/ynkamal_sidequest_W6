@@ -3,20 +3,13 @@
 
   Course: GBDA302 | Instructors: Dr. Karen Cochrane & David Han
   Date: Feb. 26, 2026
-
-  Controls:
-    A or D (Left / Right Arrow)   Horizontal movement
-    W (Up Arrow)                  Jump
-    Space Bar                     Attack
-
-  Tile key:
-    g = groundTile.png       (surface ground)
-    d = groundTileDeep.png   (deep ground, below surface)
-      = empty (no sprite)
 */
 
 let player;
 let playerImg, bgImg;
+
+let bgMusic;
+let jumpSound;
 
 let playerAnis = {
   idle: { row: 0, frames: 4, frameDelay: 10 },
@@ -28,11 +21,10 @@ let playerAnis = {
 let ground, groundDeep;
 let groundImg, groundDeepImg;
 
-let attacking = false; // track if the player is attacking
-let attackFrameCounter = 0;  // tracking attack animation
+let attacking = false;
+let attackFrameCounter = 0;
 
 // --- TILE MAP ---
-// an array that uses the tile key to create the level
 let level = [
   "              ",
   "              ",
@@ -40,27 +32,22 @@ let level = [
   "              ",
   "              ",
   "       ggg    ",
-  "gggggggggggggg", // surface ground
-  "dddddddddddddd", // deep ground
+  "gggggggggggggg",
+  "dddddddddddddd",
 ];
 
 // --- LEVEL CONSTANTS ---
-// camera view size
 const VIEWW = 320,
   VIEWH = 180;
 
-// tile width & height
 const TILE_W = 24,
   TILE_H = 24;
 
-// size of individual animation frames
 const FRAME_W = 32,
   FRAME_H = 32;
 
-// Y-coordinate of player start (4 tiles above the bottom)
 const MAP_START_Y = VIEWH - TILE_H * 4;
 
-// gravity
 const GRAVITY = 10;
 
 function preload() {
@@ -69,16 +56,23 @@ function preload() {
   bgImg = loadImage("assets/combinedBackground.png");
   groundImg = loadImage("assets/groundTile.png");
   groundDeepImg = loadImage("assets/groundTileDeep.png");
+
+  // --- SOUNDS ---
+  bgMusic = loadSound("assets/MysticalForest.wav");
+  jumpSound = loadSound("assets/VideoGamejump.wav");
 }
 
 function setup() {
-  // pixelated rendering with autoscaling
   new Canvas(VIEWW, VIEWH, "pixelated");
 
-  // needed to correct an visual artifacts from attempted antialiasing
   allSprites.pixelPerfect = true;
 
   world.gravity.y = GRAVITY;
+
+  // --- PLAY BACKGROUND MUSIC ---
+  bgMusic.setLoop(true);
+  bgMusic.setVolume(0.4);
+  bgMusic.play();
 
   // --- TILE GROUPS ---
   ground = new Group();
@@ -91,26 +85,24 @@ function setup() {
   groundDeep.img = groundDeepImg;
   groundDeep.tile = "d";
 
-  // a Tiles object creates a level based on the level map array (defined at the beginning)
   new Tiles(level, 0, 0, TILE_W, TILE_H);
 
   // --- PLAYER ---
-  player = new Sprite(FRAME_W, MAP_START_Y, FRAME_W, FRAME_H); // create the player
-  player.spriteSheet = playerImg; // use the sprite sheet
-  player.rotationLock = true; // turn off rotations (player shouldn't rotate)
+  player = new Sprite(FRAME_W, MAP_START_Y, FRAME_W, FRAME_H);
+  player.spriteSheet = playerImg;
+  player.rotationLock = true;
 
-  // player animation parameters
   player.anis.w = FRAME_W;
   player.anis.h = FRAME_H;
-  player.anis.offset.y = -4; // offset the collision box up
-  player.addAnis(playerAnis); // add the player animations defined earlier
-  player.ani = "idle"; // default to the idle animation
-  player.w = 18; // set the width of the collsion box
-  player.h = 20; // set the height of the collsion box
-  player.friction = 0; // set the friciton to 0 so we don't stick to walls
-  player.bounciness = 0; // set the bounciness to 0 so the player doesn't bounce
+  player.anis.offset.y = -4;
+  player.addAnis(playerAnis);
+  player.ani = "idle";
+  player.w = 18;
+  player.h = 20;
+  player.friction = 0;
+  player.bounciness = 0;
 
-  // --- GROUND SENSOR --- for use when detecting if the player is standing on the ground
+  // --- GROUND SENSOR ---
   sensor = new Sprite();
   sensor.x = player.x;
   sensor.y = player.y + player.h / 2;
@@ -119,6 +111,7 @@ function setup() {
   sensor.mass = 0.01;
   sensor.removeColliders();
   sensor.visible = false;
+
   let sensorJoint = new GlueJoint(player, sensor);
   sensorJoint.visible = false;
 }
@@ -130,29 +123,28 @@ function draw() {
   image(bgImg, 0, 0, bgImg.width, bgImg.height);
   camera.on();
 
-  // --- PLAYER CONTROLS ---
-  // first check to see if the player is on the ground
   let grounded = sensor.overlapping(ground);
 
-  // -- ATTACK INPUT --
+  // --- ATTACK ---
   if (grounded && !attacking && kb.presses("space")) {
     attacking = true;
     attackFrameCounter = 0;
     player.vel.x = 0;
     player.ani.frame = 0;
     player.ani = "attack";
-    player.ani.play();  // plays once to end
+    player.ani.play();
   }
 
-  // -- JUMP --
+  // --- JUMP ---
   if (grounded && kb.presses("up")) {
     player.vel.y = -4;
+    jumpSound.play(); // 🔊 jump sound
   }
 
   // --- STATE MACHINE ---
   if (attacking) {
     attackFrameCounter++;
-    // Attack lasts ~6 frames * frameDelay 2 = 12 cycles (adjust if needed)
+
     if (attackFrameCounter > 12) {
       attacking = false;
       attackFrameCounter = 0;
@@ -167,6 +159,7 @@ function draw() {
   // --- MOVEMENT ---
   if (!attacking) {
     player.vel.x = 0;
+
     if (kb.pressing("left")) {
       player.vel.x = -1.5;
       player.mirror.x = true;
@@ -178,4 +171,9 @@ function draw() {
 
   // --- KEEP IN VIEW ---
   player.pos.x = constrain(player.pos.x, FRAME_W / 2, VIEWW - FRAME_W / 2);
+}
+
+// --- REQUIRED FOR AUDIO TO WORK IN BROWSER ---
+function mousePressed() {
+  userStartAudio();
 }
